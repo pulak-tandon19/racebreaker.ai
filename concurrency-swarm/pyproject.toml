@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = [
+    "target_service*",
+    "mcp_servers*",
+    "agents*",
+    "burst_engine*",
+    "chaos_controller*",
+    "forensic_auditor*",
+    "code_patcher*",
+    "dashboard*",
+]
+
+[project]
+name = "concurrency-swarm"
+version = "0.1.0"
+description = "Cloud-Native Concurrency Swarm & Race-Condition Hunter"
+requires-python = ">=3.12"
+dependencies = [
+    # Target service
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "asyncpg>=0.30",
+    "redis[hiredis]>=5.0",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.5",
+
+    # Burst engine
+    "httpx[http2]>=0.27",
+
+    # Kubernetes chaos
+    "kubernetes>=31.0",
+
+    # Agent framework (modern LangGraph — no langgraph-supervisor)
+    "langgraph>=0.4",
+    "langchain-google-genai>=2.1",
+    "langchain-core>=0.3",
+    "langchain-mcp-adapters>=0.1",
+
+    # MCP tool servers
+    "fastmcp>=2.0",
+
+    # Code patching
+    "libcst>=1.5",
+
+    # Dashboard
+    "streamlit>=1.40",
+    "plotly>=6.0",
+
+    # Observability
+    "structlog>=24.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests", "target_service/tests"]
