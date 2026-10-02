@@ -1,0 +1,76 @@
+from __future__ import annotations
+from typing import Literal
+from langchain_core.messages import AIMessage
+from langgraph.types import Command
+from agents.state import SwarmState
+from mcp_servers.schema_server import (
+    identify_mutation_endpoints,
+    inspect_database_schema,
+    formulate_burst_recipe
+)
+
+async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller", "burst_engine", "__end__"]]:
+    """Conductor Agent: Ingests contracts, blueprints invariants, and routes execution."""
+    iteration = state.get("iteration", 0)
+    max_iter = state.get("max_iterations", 3)
+    
+    if state.get("invariant_holds", False) and state.get("phase") == "verified":
+        msg = f"[Conductor Council] Verification succeeded: Invariant holds across replicas after AST patch remediation."
+        return Command(
+            goto="__end__",
+            update={
+                "phase": "completed",
+                "messages": [AIMessage(content=msg)],
+                "agent_log": [msg]
+            }
+        )
+        
+    if iteration >= max_iter:
+        msg = f"[Conductor Council] Execution budget reached ({max_iter} iterations). Halting swarm."
+        return Command(
+            goto="__end__",
+            update={
+                "phase": "completed",
+                "messages": [AIMessage(content=msg)],
+                "agent_log": [msg]
+            }
+        )
+
+    # Ingest contracts using Schema FastMCP tools
+    mutations = identify_mutation_endpoints()
+    schemas = inspect_database_schema()
+    
+    target_endpoint = state.get("target_endpoint") or "/wallet/debit"
+    target_entity = state.get("target_entity_id") or "user-001"
+    
+    recipe = formulate_burst_recipe(
+        endpoint=target_endpoint,
+        method="POST",
+        concurrency=10,
+        target_entity_id=target_entity
+    )
+    
+    hypothesis = (
+        f"[Hypothesis] Endpoint {target_endpoint} mutates shared entity {target_entity} "
+        f"across independent pod heaps. In absence of distributed fencing or row locks, "
+        f"sub-millisecond concurrent bursts will produce lost updates and ledger discrepancies."
+    )
+    
+    conductor_log = (
+        f"[Conductor] Blueprinting complete. Discovered {len(mutations)} state-mutating endpoints. "
+        f"Formulated burst recipe targeting {target_endpoint} with concurrency=10 on entity {target_entity}."
+    )
+    
+    return Command(
+        goto="chaos_controller",
+        update={
+            "phase": "blueprint",
+            "iteration": iteration + 1,
+            "burst_recipe": recipe,
+            "target_endpoint": target_endpoint,
+            "target_entity_id": target_entity,
+            "hypotheses": [hypothesis],
+            "agent_log": [conductor_log],
+            "messages": [AIMessage(content=conductor_log)]
+        }
+    )
