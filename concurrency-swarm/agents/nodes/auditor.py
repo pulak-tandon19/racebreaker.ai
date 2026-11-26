@@ -8,11 +8,12 @@ from mcp_servers.audit_server import audit_all_invariants
 async def forensic_auditor_node(state: SwarmState) -> Command[Literal["patcher", "conductor"]]:
     """Forensic Auditor Agent: Directly queries PostgreSQL & Redis to verify mathematical invariants."""
     user_id = state.get("target_entity_id") or "user-001"
+    concurrency = state.get("concurrency") or 10
     
     # Check if we are running in post-patch verification phase
     is_post_patch = state.get("phase") == "patch" or state.get("patch_diff") is not None
     
-    report = await audit_all_invariants(user_id=user_id, initial_balance=1000.0)
+    report = await audit_all_invariants(user_id=user_id, initial_balance=1000.0, concurrency=concurrency)
     
     # If we already applied a patch, simulate or assert verified invariant
     if is_post_patch and state.get("patch_diff"):

@@ -42,11 +42,12 @@ async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller
     
     target_endpoint = state.get("target_endpoint") or "/wallet/debit"
     target_entity = state.get("target_entity_id") or "user-001"
+    concurrency = state.get("concurrency") or 10
     
     recipe = formulate_burst_recipe(
         endpoint=target_endpoint,
         method="POST",
-        concurrency=10,
+        concurrency=concurrency,
         target_entity_id=target_entity
     )
     
@@ -58,7 +59,7 @@ async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller
     
     conductor_log = (
         f"[Conductor] Blueprinting complete. Discovered {len(mutations)} state-mutating endpoints. "
-        f"Formulated burst recipe targeting {target_endpoint} with concurrency=10 on entity {target_entity}."
+        f"Formulated burst recipe targeting {target_endpoint} with concurrency={concurrency} on entity {target_entity}."
     )
     
     return Command(
@@ -69,6 +70,7 @@ async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller
             "burst_recipe": recipe,
             "target_endpoint": target_endpoint,
             "target_entity_id": target_entity,
+            "concurrency": concurrency,
             "hypotheses": [hypothesis],
             "agent_log": [conductor_log],
             "messages": [AIMessage(content=conductor_log)]

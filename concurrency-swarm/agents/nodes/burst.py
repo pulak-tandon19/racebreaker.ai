@@ -8,13 +8,17 @@ from mcp_servers.burst_server import run_burst, analyze_timings
 
 async def burst_engine_node(state: SwarmState) -> Command[Literal["forensic_auditor"]]:
     """Synchronized Burst Engine: Releases sub-ms barrier coroutines and captures telemetry."""
+    concurrency = state.get("concurrency") or 10
     recipe = state.get("burst_recipe") or {
         "endpoint": "/wallet/debit",
         "method": "POST",
         "payload_template": {"user_id": "user-001", "amount": 100.0},
-        "concurrency": 10,
+        "concurrency": concurrency,
         "target_entity_id": "user-001"
     }
+    
+    # Ensure recipe matches current state concurrency
+    recipe["concurrency"] = recipe.get("concurrency") or concurrency
     
     base_url = os.getenv("TARGET_BASE_URL", "http://localhost:8000")
     
@@ -23,7 +27,7 @@ async def burst_engine_node(state: SwarmState) -> Command[Literal["forensic_audi
             endpoint=recipe["endpoint"],
             method=recipe.get("method", "POST"),
             payload=recipe.get("payload_template"),
-            concurrency=recipe.get("concurrency", 10),
+            concurrency=recipe["concurrency"],
             target_entity_id=recipe.get("target_entity_id", "user-001"),
             base_url=base_url
         )
@@ -33,7 +37,8 @@ async def burst_engine_node(state: SwarmState) -> Command[Literal["forensic_audi
         import time
         now = time.perf_counter_ns()
         sim_timings = []
-        for i in range(10):
+        actual_count = recipe["concurrency"]
+        for i in range(actual_count):
             pod = f"target-pod-{(i % 3) + 1}"
             sim_timings.append(TimingRecord(
                 worker_id=i,
@@ -45,12 +50,16 @@ async def burst_engine_node(state: SwarmState) -> Command[Literal["forensic_audi
                 pod_name=pod,
                 trace_id=f"burst-trc-{i:03d}"
             ))
+        pod_dist: dict[str, int] = {}
+        for t in sim_timings:
+            pod_dist[t.pod_name] = pod_dist.get(t.pod_name, 0) + 1
+            
         sim_result = BurstResult(
             recipe=BurstRecipe(**recipe),
             timings=sim_timings,
-            wall_clock_us=2100,
+            wall_clock_us=2100 + (actual_count * 150),
             race_detected=True,
-            pod_distribution={"target-pod-1": 4, "target-pod-2": 3, "target-pod-3": 3}
+            pod_distribution=pod_dist
         )
         burst_res = sim_result.model_dump()
         

@@ -16,6 +16,7 @@ class SwarmState(TypedDict):
     # Domain data
     target_endpoint: str
     target_entity_id: str
+    concurrency: int
     burst_recipe: Optional[Dict[str, Any]]
     burst_results: Optional[Dict[str, Any]]
     chaos_events: Optional[Dict[str, Any]]
