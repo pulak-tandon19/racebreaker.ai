@@ -1,17 +1,29 @@
 from __future__ import annotations
 import asyncio
 import hashlib
+import json
 import os
 import shutil
 import subprocess
 from typing import Literal
 import httpx
-from langchain_core.messages import AIMessage
+from pydantic import BaseModel, Field
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.types import Command
+from agents.llm import get_llm
 from agents.state import SwarmState
-from mcp_servers.patch_server import inspect_file_vulnerabilities, apply_ast_patch
+from mcp_servers.patch_server import inspect_file_vulnerabilities, write_validated_patch
 from mcp_servers.audit_server import reset_baseline_state
 from mcp_servers.chaos_server import restart_target_deployment
+from mcp_servers.schema_server import inspect_database_schema
+
+
+class RemediationPatch(BaseModel):
+    root_cause: str = Field(description="Concise technical explanation of the concurrency bug observed in code + audit.")
+    strategy: str = Field(description="Short strategy identifier, e.g. transaction_select_for_update or atomic_sql.")
+    patched_code: str = Field(
+        description="Complete, valid Python source code for the target route file with the concurrency flaw fixed."
+    )
 
 
 def _find_docker_bin() -> str:
@@ -50,7 +62,7 @@ def rebuild_target_image_sync(tag: str = "latest") -> str:
     return image_ref
 
 
-async def _wait_for_service_hash(route_filename: str, expected_hash: str, timeout_s: float = 20.0) -> None:
+async def _wait_for_service_hash(route_filename: str, expected_hash: str, timeout_s: float = 25.0) -> None:
     """Poll running target_service /_meta/code-hashes until live instances serve the expected code hash."""
     env_urls = os.getenv("TARGET_BASE_URLS", "").strip()
     if env_urls:
@@ -59,9 +71,8 @@ async def _wait_for_service_hash(route_filename: str, expected_hash: str, timeou
         target_urls = [os.getenv("TARGET_BASE_URL", "http://localhost:8000")]
 
     deadline = asyncio.get_running_loop().time() + timeout_s
-    async with httpx.AsyncClient(timeout=2.0) as client:
+    async with httpx.AsyncClient(timeout=3.0) as client:
         while asyncio.get_running_loop().time() < deadline:
-            # Make multiple probes so K8s load balancer hits pods with updated image
             all_updated = True
             for url in target_urls:
                 for _ in range(3):
@@ -92,8 +103,67 @@ async def _wait_for_service_hash(route_filename: str, expected_hash: str, timeou
     )
 
 
+async def _synthesize_patch_with_llm(
+    target_file: str,
+    source_code: str,
+    vulns: list,
+    audit_summary: dict,
+    tables: dict,
+) -> RemediationPatch:
+    """Call Gemini with strictly scoped file + summarized audit context to synthesize a verified fix."""
+    llm = get_llm().with_structured_output(RemediationPatch)
+
+    system_msg = SystemMessage(
+        content=(
+            "You are a senior distributed-systems Python/PostgreSQL engineer fixing concurrency race conditions "
+            "in a FastAPI microservice running across 3 Kubernetes pods sharing PostgreSQL (asyncpg) and Redis.\n"
+            "Rules:\n"
+            "1. Return the COMPLETE, valid Python file content in `patched_code` (not a partial snippet).\n"
+            "2. Preserve all existing imports, APIRouter prefix/route paths, Pydantic request/response models, "
+            "Depends(get_pool), Depends(get_redis), settings.POD_NAME, request.state.trace_id, and all "
+            "ledger / reservations / redemptions / Redis cache updates.\n"
+            "3. Remember `asyncpg` pool.acquire() runs in autocommit mode unless wrapped in `async with conn.transaction():`. "
+            "`SELECT ... FOR UPDATE` MUST sit inside `async with conn.transaction():` to actually hold row locks across "
+            "the read, check, UPDATE, INSERT, and cache update.\n"
+            "4. For voucher redemption, do NOT let an unlocked Redis `cache_get` bypass or race ahead of the "
+            "database `SELECT ... FOR UPDATE` inside `conn.transaction()`."
+        )
+    )
+
+    user_prompt = (
+        f"Target file: {target_file}\n\n"
+        f"--- CURRENT SOURCE CODE ---\n{source_code}\n--- END SOURCE CODE ---\n\n"
+        f"Static CST findings: {json.dumps(vulns)}\n"
+        f"Summarized Live Audit Failure: {json.dumps(audit_summary)}\n"
+        f"PostgreSQL Tables: {json.dumps(tables)}\n\n"
+        "Diagnose the root cause and output the complete fixed Python module."
+    )
+
+    patch: RemediationPatch = await llm.ainvoke([system_msg, HumanMessage(content=user_prompt)])
+
+    # Syntax validation retry loop if Gemini makes a minor syntax mistake
+    try:
+        compile(patch.patched_code, target_file, "exec")
+    except SyntaxError as err:
+        retry_msg = HumanMessage(
+            content=(
+                f"Your `patched_code` failed Python `compile()` with SyntaxError: {err}. "
+                "Fix the syntax error and return the complete valid Python file."
+            )
+        )
+        patch = await llm.ainvoke([system_msg, HumanMessage(content=user_prompt), retry_msg])
+        compile(patch.patched_code, target_file, "exec")
+
+    if "APIRouter" not in patch.patched_code or "@router." not in patch.patched_code:
+        raise RuntimeError(
+            "LLM synthesized code omitted required FastAPI APIRouter/@router decorator; aborting unsafe patch."
+        )
+
+    return patch
+
+
 async def patcher_node(state: SwarmState) -> Command[Literal["burst_engine", "conductor"]]:
-    """Patch & Verification Agent: Applies libcst AST patch, rebuilds/reloads pods, and resets DB baseline."""
+    """Patch & Verification Agent: Calls Gemini to synthesize fix, validates & writes to disk, rolls out K8s pods."""
     target_endpoint = state.get("target_endpoint", "/wallet/debit")
     target_entity = state.get("target_entity_id", "user-001")
     require_k8s = bool(state.get("require_k8s", False))
@@ -105,15 +175,47 @@ async def patcher_node(state: SwarmState) -> Command[Literal["burst_engine", "co
     else:
         target_file = "target_service/app/routes/voucher.py"
 
-    vulns = inspect_file_vulnerabilities(file_path=target_file)
+    abs_file = os.path.abspath(target_file)
+    with open(abs_file, "r", encoding="utf-8") as f:
+        source_code = f.read()
 
-    patch_result = apply_ast_patch(
-        file_path=target_file,
-        strategy="for_update",
-        write_to_disk=True,
+    vulns = inspect_file_vulnerabilities(file_path=target_file)
+    schema_info = inspect_database_schema()
+
+    # Summarize audit report cleanly (no raw worker timing dumps)
+    raw_audit = state.get("audit_report") or {}
+    audit_summary = {
+        "financial_discrepancy": raw_audit.get("financial_discrepancy"),
+        "cache_mismatches": raw_audit.get("cache_mismatches"),
+        "race_window_us": raw_audit.get("race_window_us"),
+        "failed_invariants": [
+            {
+                "name": inv.get("name"),
+                "expected": inv.get("expected"),
+                "actual": inv.get("actual"),
+                "discrepancy": inv.get("discrepancy"),
+                "details": inv.get("details"),
+            }
+            for inv in raw_audit.get("invariants", [])
+            if not inv.get("passed", False)
+        ],
+    }
+
+    remediation = await _synthesize_patch_with_llm(
+        target_file=target_file,
+        source_code=source_code,
+        vulns=vulns,
+        audit_summary=audit_summary,
+        tables=schema_info.get("tables", {}),
     )
 
-    with open(os.path.abspath(target_file), "rb") as f:
+    patch_result = write_validated_patch(
+        file_path=target_file,
+        patched_code=remediation.patched_code,
+        strategy=remediation.strategy,
+    )
+
+    with open(abs_file, "rb") as f:
         new_hash = hashlib.sha256(f.read()).hexdigest()
 
     if require_k8s:
@@ -143,8 +245,8 @@ async def patcher_node(state: SwarmState) -> Command[Literal["burst_engine", "co
 
     diff = patch_result.get("diff") or ""
     patch_log = (
-        f"[Patch Agent] Identified {len(vulns)} concurrency flaw(s) in {target_file}. "
-        f"Applied libcst AST transformation to disk (conn.transaction() + SELECT ... FOR UPDATE), "
+        f"[Patch Agent | Gemini 3.8 Flash] Root cause: {remediation.root_cause} "
+        f"Applied LLM-synthesized fix ({remediation.strategy}) to {target_file}, "
         f"{deploy_note}, and reset PostgreSQL/Redis baseline for regression verification."
     )
 

@@ -1,7 +1,10 @@
 from __future__ import annotations
+import json
 from typing import Literal
-from langchain_core.messages import AIMessage
+from pydantic import BaseModel, Field
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.types import Command
+from agents.llm import get_llm
 from agents.state import SwarmState
 from mcp_servers.schema_server import (
     identify_mutation_endpoints,
@@ -11,13 +14,21 @@ from mcp_servers.schema_server import (
 from mcp_servers.audit_server import inspect_baseline_state
 
 
+class ConductorHypothesis(BaseModel):
+    risk_level: str = Field(description="critical, high, or medium")
+    race_mechanism: str = Field(description="Short technical name such as TOCTOU Lost-Update or Dual-Write Cache Lag")
+    hypothesis_summary: str = Field(
+        description="2-3 sentence technical hypothesis explaining how concurrent replicas will break invariants."
+    )
+
+
 async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller", "burst_engine", "__end__"]]:
-    """Conductor Agent: Ingests contracts, reads real DB baseline, blueprints invariants, and routes execution."""
+    """Conductor Agent: Uses Gemini to analyze contracts/schemas, reads real DB baseline, and blueprints burst."""
     iteration = state.get("iteration", 0)
     max_iter = state.get("max_iterations", 3)
 
     if state.get("invariant_holds", False) and state.get("phase") == "verified":
-        msg = "[Conductor Council] Verification succeeded: All PostgreSQL & Redis invariants hold organically after AST patch remediation."
+        msg = "[Conductor Council] Verification succeeded: All PostgreSQL & Redis invariants hold organically after Gemini remediation."
         return Command(
             goto="__end__",
             update={
@@ -39,7 +50,7 @@ async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller
         )
 
     mutations = identify_mutation_endpoints()
-    inspect_database_schema()
+    schema_info = inspect_database_schema()
 
     target_endpoint = state.get("target_endpoint") or "/wallet/debit"
     target_entity = state.get("target_entity_id") or "user-001"
@@ -64,16 +75,38 @@ async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller
         target_entity_id=target_entity,
     )
 
+    # Scope prompt tightly: only matching endpoint metadata + table names/columns
+    endpoint_meta = next((m for m in mutations if m.get("path") == target_endpoint), {"path": target_endpoint})
+    llm = get_llm().with_structured_output(ConductorHypothesis)
+    analysis: ConductorHypothesis = await llm.ainvoke(
+        [
+            SystemMessage(
+                content=(
+                    "You are the Conductor Agent of a distributed concurrency testing swarm. "
+                    "Analyze the target endpoint contract and PostgreSQL schema, then formulate a concise race hypothesis."
+                )
+            ),
+            HumanMessage(
+                content=(
+                    f"Target Endpoint: {json.dumps(endpoint_meta)}\n"
+                    f"Database Tables: {json.dumps(schema_info.get('tables', {}))}\n"
+                    f"Burst Concurrency: {concurrency} parallel requests on entity '{target_entity}'\n"
+                    f"Live Baseline: wallet_balance=${initial_balance:.2f}, inventory={initial_quantity}"
+                )
+            ),
+        ]
+    )
+
     hypothesis = (
-        f"[Hypothesis] Endpoint {target_endpoint} mutates shared entity '{target_entity}' "
-        f"without transaction-scoped row locks. Firing {concurrency} barrier-synchronized requests "
-        f"will expose real read-modify-write lost updates in PostgreSQL."
+        f"[Gemini Hypothesis | {analysis.risk_level.upper()} | {analysis.race_mechanism}] "
+        f"{analysis.hypothesis_summary}"
     )
 
     conductor_log = (
-        f"[Conductor] Blueprinting complete. Discovered {len(mutations)} state-mutating endpoints. "
-        f"Queried live PostgreSQL baseline: wallet balance=${initial_balance:.2f}, inventory={initial_quantity}. "
-        f"Formulated burst recipe targeting {target_endpoint} with concurrency={concurrency} on '{target_entity}'."
+        f"[Conductor] Gemini blueprint complete ({analysis.race_mechanism}). "
+        f"Discovered {len(mutations)} state-mutating endpoints. "
+        f"Live PostgreSQL baseline: wallet=${initial_balance:.2f}, inventory={initial_quantity}. "
+        f"Dispatching concurrency={concurrency} burst on {target_endpoint}."
     )
 
     return Command(

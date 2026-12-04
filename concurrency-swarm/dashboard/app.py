@@ -136,7 +136,7 @@ if "Interactive Step-by-Step" in exec_mode:
         )
     with b3:
         step3_btn = st.button(
-            "3️⃣ Apply AST Patch 🛠️",
+            "3️⃣ Synthesize Gemini Patch 🛠️",
             type="primary" if st.session_state.step_stage == 2 else "secondary",
             use_container_width=True,
         )
@@ -215,11 +215,11 @@ if "Interactive Step-by-Step" in exec_mode:
             st.error("Run Step 1 and Step 2 first before applying a patch.")
         else:
             try:
-                with st.spinner("Writing libcst AST patch to disk, waiting for target_service reload, and resetting DB baseline..."):
+                with st.spinner("Calling Gemini 3.8 Flash to diagnose & synthesize patch, rebuilding Docker image, & rolling out 3 K8s pods..."):
                     patched_state = asyncio.run(step_apply_code_patch(curr_state))
                 st.session_state.step_stage = 3
                 st.session_state.swarm_state = patched_state
-                st.info("Step 3 Complete: AST patch written to disk, target_service reloaded, and DB reset for regression burst!")
+                st.info("Step 3 Complete: Gemini synthesized fix, rolled out across K8s pods, and reset DB for verification!")
             except Exception as e:
                 st.error(f"Step 3 Failed — Patch/reload failed: {e}")
 

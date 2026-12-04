@@ -220,8 +220,8 @@ def render_lifecycle_comparison(state: Dict[str, Any] | None) -> None:
         st.markdown(
             f"""
             <div style="background-color: #1e222d; padding: 18px; border-radius: 10px; border-left: 5px solid {border_color};">
-                <h4 style="margin: 0; color: {title_color};">3️⃣ Remediated State (AST Patched)</h4>
-                <p style="color: #94a3b8; font-size: 13px; margin: 4px 0 12px 0;">Real regression burst against patched service.</p>
+                <h4 style="margin: 0; color: {title_color};">3️⃣ Remediated State (Gemini Patched)</h4>
+                <p style="color: #94a3b8; font-size: 13px; margin: 4px 0 12px 0;">Real regression burst against LLM-patched pods.</p>
             </div>
             """,
             unsafe_allow_html=True,
@@ -238,7 +238,7 @@ def render_lifecycle_comparison(state: Dict[str, Any] | None) -> None:
                     delta="VERIFIED CLEAN" if all_ok else "STILL VIOLATED",
                     delta_color="normal" if all_ok else "inverse",
                 )
-                st.markdown("• **Remediation:** `conn.transaction() + SELECT ... FOR UPDATE`")
+                st.markdown("• **Remediation:** `Gemini 3.8 Flash Synthesized Patch`")
                 if prim:
                     _render_ledger_breakdown(prim, initial_balance)
             else:
@@ -248,7 +248,7 @@ def render_lifecycle_comparison(state: Dict[str, Any] | None) -> None:
                     delta="VERIFIED CLEAN" if all_ok else "STILL VIOLATED",
                     delta_color="normal" if all_ok else "inverse",
                 )
-                st.markdown("• **Remediation:** `conn.transaction() + SELECT ... FOR UPDATE`")
+                st.markdown("• **Remediation:** `Gemini 3.8 Flash Synthesized Patch`")
                 if prim:
                     st.markdown(
                         f"<ul style='padding-left:18px; margin:8px 0; font-size:14px; color:#e2e8f0;'>"

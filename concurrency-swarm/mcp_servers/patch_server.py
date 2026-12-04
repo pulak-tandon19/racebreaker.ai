@@ -3,6 +3,7 @@ import os
 import shutil
 from typing import Any, Dict, List
 from fastmcp import FastMCP
+import libcst as cst
 from code_patcher.analyzer import analyze_file, Vulnerability
 from code_patcher.transforms import apply_transform, ForUpdateTransformer, AtomicUpdateTransformer
 from code_patcher.differ import generate_diff
@@ -11,6 +12,39 @@ patch_mcp = FastMCP(
     name="CodePatchAndVerificationEngine",
     instructions="Tools to parse AST/CST, identify concurrency flaws, synthesize patches, and generate unified diffs.",
 )
+
+
+@patch_mcp.tool()
+def write_validated_patch(file_path: str, patched_code: str, strategy: str = "llm_synthesis") -> Dict[str, Any]:
+    """Validate Python syntax/CST of synthesized code, save .bak backup, write to disk, and return unified diff."""
+    if not os.path.isabs(file_path):
+        file_path = os.path.abspath(file_path)
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"Target source file '{file_path}' not found.")
+
+    compile(patched_code, file_path, "exec")
+    cst.parse_module(patched_code)
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        original_code = f.read()
+
+    diff = generate_diff(original_code, patched_code, os.path.basename(file_path))
+
+    if original_code != patched_code:
+        backup_path = f"{file_path}.bak"
+        if not os.path.exists(backup_path):
+            with open(backup_path, "w", encoding="utf-8") as bf:
+                bf.write(original_code)
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(patched_code)
+
+    return {
+        "status": "patched" if original_code != patched_code else "no_changes_needed",
+        "file": file_path,
+        "strategy": strategy,
+        "diff": diff,
+        "applied_to_disk": original_code != patched_code,
+    }
 
 
 @patch_mcp.tool()
