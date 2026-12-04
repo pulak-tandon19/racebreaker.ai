@@ -26,7 +26,7 @@ async def list_pods(deployment: str, namespace: str) -> List[PodInfo]:
     """List pod information for a deployment."""
     core_api, _ = await get_k8s_clients()
     
-    pods = core_api.list_namespaced_pod(namespace=namespace, label_selector=f"app={deployment}")
+    pods = core_api.list_namespaced_pod(namespace=namespace, label_selector=f"app={deployment}", _request_timeout=2)
     
     results = []
     for pod in pods.items:

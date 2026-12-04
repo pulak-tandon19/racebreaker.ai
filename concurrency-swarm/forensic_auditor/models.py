@@ -1,8 +1,9 @@
 from __future__ import annotations
-from pydantic import BaseModel
-from typing import Optional, Any, List
+from pydantic import BaseModel, Field
+from typing import Optional, Any, List, Dict
 from datetime import datetime
 from decimal import Decimal
+
 
 class InvariantResult(BaseModel):
     name: str
@@ -12,6 +13,7 @@ class InvariantResult(BaseModel):
     discrepancy: Any = None
     race_window_us: Optional[int] = None
     details: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 class AuditReport(BaseModel):
     invariants: List[InvariantResult]
