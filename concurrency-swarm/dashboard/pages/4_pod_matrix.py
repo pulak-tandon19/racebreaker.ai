@@ -4,12 +4,11 @@ import pandas as pd
 import plotly.express as px
 
 st.set_page_config(page_title="Pod Distribution Matrix", page_icon="🧩", layout="wide")
-st.title("🧩 Kubernetes Pod Traffic Distribution Matrix")
+st.title("🧩 Pod / Worker Traffic Distribution Matrix")
 
-st.markdown("""
-Visualizes Layer 4/7 round-robin traffic routing by the Kubernetes Service (`ClusterIP` / `kube-proxy`)
-across ephemeral target pod replicas.
-""")
+st.markdown(
+    "Visualizes live HTTP routing across target instances recorded from `X-Pod-Name` response headers."
+)
 
 state = st.session_state.get("swarm_state")
 pod_dist = None
@@ -17,8 +16,8 @@ if state and state.get("burst_results"):
     pod_dist = state["burst_results"].get("pod_distribution")
 
 if not pod_dist:
-    # Default visual matrix representation
-    pod_dist = {"target-service-pod-1": 4, "target-service-pod-2": 3, "target-service-pod-3": 3}
+    st.info("No live burst telemetry recorded yet. Run a burst from the main dashboard first.")
+    st.stop()
 
 df = pd.DataFrame([
     {"Pod Name": pod, "Requests Routed": count}
@@ -32,8 +31,8 @@ with col1:
         x="Pod Name",
         y="Requests Routed",
         color="Pod Name",
-        title="Traffic Balance per Pod Replica",
-        text_auto=True
+        title="Traffic Balance per Instance",
+        text_auto=True,
     )
     st.plotly_chart(fig_bar, use_container_width=True)
 
@@ -43,9 +42,9 @@ with col2:
         names="Pod Name",
         values="Requests Routed",
         title="Routing Distribution Share",
-        hole=0.4
+        hole=0.4,
     )
     st.plotly_chart(fig_pie, use_container_width=True)
 
-st.subheader("Pod Topology & Endpoint Health")
+st.subheader("Live Instance Distribution")
 st.table(df)
