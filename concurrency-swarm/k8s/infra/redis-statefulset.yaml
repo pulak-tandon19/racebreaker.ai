@@ -12,6 +12,21 @@ spec:
   selector:
     app: redis
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-external
+  labels:
+    app: redis
+spec:
+  type: LoadBalancer
+  ports:
+    - port: 6379
+      targetPort: 6379
+      name: redis
+  selector:
+    app: redis
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

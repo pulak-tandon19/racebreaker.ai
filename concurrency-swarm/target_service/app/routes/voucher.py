@@ -9,54 +9,62 @@ from decimal import Decimal
 
 router = APIRouter(prefix="/voucher", tags=["voucher"])
 
+
 @router.post("/redeem", response_model=RedeemResponse)
-async def redeem(request_data: RedeemRequest, request: Request, pool: Pool = Depends(get_pool), redis_client: redis.Redis = Depends(get_redis)):
+async def redeem(
+    request_data: RedeemRequest,
+    request: Request,
+    pool: Pool = Depends(get_pool),
+    redis_client: redis.Redis = Depends(get_redis),
+):
     cache_key = f"voucher:{request_data.code}"
-    
-    # Check cache FIRST before PG (cache-aside read pattern)
-    cached_voucher = await cache_get(redis_client, cache_key)
-    if cached_voucher:
-        if cached_voucher.get("redeemed"):
-            return RedeemResponse(status="error", message="Voucher already redeemed")
-        value = Decimal(cached_voucher["value"])
-    else:
-        async with pool.acquire() as conn:
-            row = await conn.fetchrow("SELECT value, redeemed FROM vouchers WHERE code = $1", request_data.code)
-            if not row:
-                return RedeemResponse(status="error", message="Voucher not found")
-            if row["redeemed"]:
-                return RedeemResponse(status="error", message="Voucher already redeemed")
-            value = row["value"]
-            await cache_set(redis_client, cache_key, {"value": str(value), "redeemed": False})
-            
+    trace_id = getattr(request.state, "trace_id", "unknown")
+
+    # VULNERABLE: Check-then-act across PG + Redis without transaction or FOR UPDATE
     async with pool.acquire() as conn:
-        # Step 1: UPDATE vouchers SET redeemed=true WHERE code=$1 AND redeemed=false
-        result = await conn.execute(
-            "UPDATE vouchers SET redeemed = true WHERE code = $1 AND redeemed = false",
-            request_data.code
-        )
-        
-        if result == "UPDATE 0":
+        cached_voucher = await cache_get(redis_client, cache_key)
+        if isinstance(cached_voucher, dict) and cached_voucher.get("redeemed"):
             return RedeemResponse(status="error", message="Voucher already redeemed")
-            
-        # Credit user balance
-        await conn.execute(
-            "UPDATE user_balances SET balance = balance + $1 WHERE user_id = $2",
-            value, request_data.user_id
+
+        row = await conn.fetchrow(
+            "SELECT value, redeemed FROM vouchers WHERE code = $1",
+            request_data.code,
         )
-        
-        # Insert ledger
-        trace_id = getattr(request.state, "trace_id", "unknown")
+        if not row:
+            return RedeemResponse(status="error", message="Voucher not found")
+        if row["redeemed"]:
+            return RedeemResponse(status="error", message="Voucher already redeemed")
+
+        value: Decimal = row["value"]
+
         await conn.execute(
-            """
-            INSERT INTO ledger (user_id, amount, pod_name, trace_id, action) 
-            VALUES ($1, $2, $3, $4, 'redeem_voucher')
-            """,
-            request_data.user_id, value, settings.POD_NAME, trace_id
+            "UPDATE vouchers SET redeemed = true, redeemed_by = $2, redeemed_at = now() WHERE code = $1",
+            request_data.code,
+            request_data.user_id,
         )
-        
-    # VULNERABLE DUAL-WRITE
-    # Step 2: DELETE Redis cache key AFTER PG write - this is the vulnerability gap
-    await cache_delete(redis_client, cache_key)
-    
+
+        await conn.execute(
+            "UPDATE wallets SET balance = balance + $1 WHERE user_id = $2",
+            value,
+            request_data.user_id,
+        )
+
+        await conn.execute(
+            "INSERT INTO redemptions (code, user_id, pod_name, trace_id) VALUES ($1, $2, $3, $4)",
+            request_data.code,
+            request_data.user_id,
+            settings.POD_NAME,
+            trace_id,
+        )
+
+        await conn.execute(
+            "INSERT INTO ledger (user_id, amount, type, pod_name, trace_id) VALUES ($1, $2, 'redeem', $3, $4)",
+            request_data.user_id,
+            value,
+            settings.POD_NAME,
+            trace_id,
+        )
+
+        await cache_set(redis_client, cache_key, {"value": str(value), "redeemed": True})
+
     return RedeemResponse(status="success", value=value, message="Voucher redeemed")

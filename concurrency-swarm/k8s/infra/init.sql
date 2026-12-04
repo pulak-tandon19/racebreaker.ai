@@ -1,4 +1,4 @@
-# Database schema bootstrap for the vulnerable target service
+-- Database schema bootstrap for the vulnerable target service
 -- Wallets: user balances
 CREATE TABLE IF NOT EXISTS wallets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -41,12 +41,34 @@ CREATE TABLE IF NOT EXISTS ledger (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Inventory reservations log (source of truth for inventory audit)
+CREATE TABLE IF NOT EXISTS reservations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    item_id VARCHAR(64) NOT NULL,
+    quantity INTEGER NOT NULL,
+    pod_name VARCHAR(128),
+    trace_id VARCHAR(128),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Voucher redemptions log (source of truth for voucher uniqueness audit)
+CREATE TABLE IF NOT EXISTS redemptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code VARCHAR(64) NOT NULL,
+    user_id VARCHAR(64) NOT NULL,
+    pod_name VARCHAR(128),
+    trace_id VARCHAR(128),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Indexes for query performance
 CREATE INDEX IF NOT EXISTS idx_wallets_user_id ON wallets(user_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_item_id ON inventory(item_id);
 CREATE INDEX IF NOT EXISTS idx_vouchers_code ON vouchers(code);
 CREATE INDEX IF NOT EXISTS idx_ledger_user_id ON ledger(user_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_created_at ON ledger(created_at);
+CREATE INDEX IF NOT EXISTS idx_reservations_item_id ON reservations(item_id);
+CREATE INDEX IF NOT EXISTS idx_redemptions_code ON redemptions(code);
 
 -- Seed data for testing
 INSERT INTO wallets (user_id, balance) VALUES
