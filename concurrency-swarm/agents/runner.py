@@ -26,33 +26,50 @@ def _resolve_entities(target_endpoint: str, target_entity_id: str) -> tuple[str,
 
 
 async def _restore_and_redeploy_if_needed(require_k8s: bool) -> None:
-    restored_any = False
-    for route_file in (
+    import hashlib
+    import httpx
+
+    route_files = (
         "target_service/app/routes/wallet.py",
         "target_service/app/routes/inventory.py",
         "target_service/app/routes/voucher.py",
-    ):
+    )
+    restored_any = False
+    for route_file in route_files:
         res = restore_original_file(route_file)
         if res.get("status") == "restored":
             restored_any = True
 
-    if restored_any and require_k8s:
-        import hashlib
-        h = hashlib.sha256()
-        for rf in (
-            "target_service/app/routes/wallet.py",
-            "target_service/app/routes/inventory.py",
-            "target_service/app/routes/voucher.py",
-        ):
+    if require_k8s:
+        disk_hashes = {}
+        combined = hashlib.sha256()
+        for rf in route_files:
             with open(rf, "rb") as fp:
-                h.update(fp.read())
-        tag = f"orig-{h.hexdigest()[:10]}"
-        image_ref = await asyncio.to_thread(rebuild_target_image_sync, tag)
-        await restart_target_deployment(
-            deployment=os.getenv("TARGET_DEPLOYMENT", "target-service"),
-            namespace=os.getenv("K8S_NAMESPACE", "default"),
-            image=image_ref,
-        )
+                data = fp.read()
+                disk_hashes[os.path.basename(rf)] = hashlib.sha256(data).hexdigest()
+                combined.update(data)
+
+        needs_rollout = restored_any
+        if not needs_rollout:
+            base_url = os.getenv("TARGET_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
+            try:
+                async with httpx.AsyncClient(timeout=3.0) as hc:
+                    resp = await hc.get(f"{base_url}/_meta/code-hashes", headers={"Connection": "close"})
+                    if resp.status_code == 200:
+                        live_hashes = resp.json().get("code_hashes", {})
+                        if live_hashes != disk_hashes:
+                            needs_rollout = True
+            except Exception:
+                needs_rollout = True
+
+        if needs_rollout:
+            tag = f"orig-{combined.hexdigest()[:10]}"
+            image_ref = await asyncio.to_thread(rebuild_target_image_sync, tag)
+            await restart_target_deployment(
+                deployment=os.getenv("TARGET_DEPLOYMENT", "target-service"),
+                namespace=os.getenv("K8S_NAMESPACE", "default"),
+                image=image_ref,
+            )
     elif restored_any:
         await asyncio.sleep(1.0)
 

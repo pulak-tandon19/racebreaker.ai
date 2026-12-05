@@ -111,7 +111,7 @@ async def _synthesize_patch_with_llm(
     tables: dict,
 ) -> RemediationPatch:
     """Call Gemini with strictly scoped file + summarized audit context to synthesize a verified fix."""
-    llm = get_llm().with_structured_output(RemediationPatch)
+    llm = get_llm(thinking_level="low").with_structured_output(RemediationPatch)
 
     system_msg = SystemMessage(
         content=(

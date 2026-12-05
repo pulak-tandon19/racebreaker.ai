@@ -1,12 +1,13 @@
 from __future__ import annotations
 import os
-from typing import Any
+from typing import Any, Literal
 from dotenv import load_dotenv
 from langchain_core.language_models.chat_models import BaseChatModel
 
 load_dotenv()
 
 DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+FAST_GEMINI_MODEL = os.getenv("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite")
 
 
 def extract_text(content: Any) -> str:
@@ -24,7 +25,10 @@ def extract_text(content: Any) -> str:
     return str(content)
 
 
-def get_llm(model: str | None = None) -> BaseChatModel:
+def get_llm(
+    model: str | None = None,
+    thinking_level: Literal["minimal", "low", "medium", "high"] | None = "low",
+) -> BaseChatModel:
     """Return configured Google Gemini chat model; fails loudly if API key is missing."""
     api_key = (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY") or "").strip()
     if not api_key or api_key == "your-google-ai-studio-api-key-here":
@@ -34,8 +38,13 @@ def get_llm(model: str | None = None) -> BaseChatModel:
 
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    return ChatGoogleGenerativeAI(
-        model=model or DEFAULT_GEMINI_MODEL,
-        google_api_key=api_key,
-        temperature=0.0,
-    )
+    chosen_model = model or DEFAULT_GEMINI_MODEL
+    kwargs: dict[str, Any] = {
+        "model": chosen_model,
+        "google_api_key": api_key,
+        "temperature": 0.0,
+    }
+    if thinking_level:
+        kwargs["thinking_level"] = thinking_level
+
+    return ChatGoogleGenerativeAI(**kwargs)

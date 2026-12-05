@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.types import Command
-from agents.llm import get_llm
+from agents.llm import FAST_GEMINI_MODEL, get_llm
 from agents.state import SwarmState
 from mcp_servers.schema_server import (
     identify_mutation_endpoints,
@@ -75,9 +75,9 @@ async def conductor_node(state: SwarmState) -> Command[Literal["chaos_controller
         target_entity_id=target_entity,
     )
 
-    # Scope prompt tightly: only matching endpoint metadata + table names/columns
+    # Scope prompt tightly and use fast Flash-Lite + minimal thinking so Step 2 fires quickly
     endpoint_meta = next((m for m in mutations if m.get("path") == target_endpoint), {"path": target_endpoint})
-    llm = get_llm().with_structured_output(ConductorHypothesis)
+    llm = get_llm(model=FAST_GEMINI_MODEL, thinking_level="minimal").with_structured_output(ConductorHypothesis)
     analysis: ConductorHypothesis = await llm.ainvoke(
         [
             SystemMessage(
