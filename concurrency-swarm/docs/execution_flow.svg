@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="100%" height="auto" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <rect width="980" height="430" rx="14" fill="#0f172a"/>
+  <text x="490" y="34" text-anchor="middle" fill="#f8fafc" font-size="18" font-weight="700">End-to-End Autonomous Execution &amp; Verification Loop</text>
+
+  <!-- Step 1 -->
+  <rect x="35" y="65" width="205" height="125" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.8"/>
+  <text x="137" y="90" text-anchor="middle" fill="#93c5fd" font-size="13" font-weight="700">Step 1: Blueprint</text>
+  <text x="137" y="110" text-anchor="middle" fill="#e2e8f0" font-size="11">Conductor Agent</text>
+  <text x="50" y="132" fill="#cbd5e1" font-size="10.5">• Inspect OpenAPI + DDL</text>
+  <text x="50" y="149" fill="#cbd5e1" font-size="10.5">• Query real PG baseline</text>
+  <text x="50" y="166" fill="#93c5fd" font-size="10.5">• Gemini hypothesis JSON</text>
+
+  <!-- Step 2 -->
+  <rect x="270" y="65" width="205" height="125" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8"/>
+  <text x="372" y="90" text-anchor="middle" fill="#fcd34d" font-size="13" font-weight="700">Step 2: Exploit Burst</text>
+  <text x="372" y="110" text-anchor="middle" fill="#e2e8f0" font-size="11">Chaos + Burst Engine</text>
+  <text x="285" y="132" fill="#cbd5e1" font-size="10.5">• Verify 3 K8s pods healthy</text>
+  <text x="285" y="149" fill="#cbd5e1" font-size="10.5">• asyncio.Barrier(N) sync</text>
+  <text x="285" y="166" fill="#fcd34d" font-size="10.5">• Fan-out across 3 pods</text>
+
+  <!-- Step 3 -->
+  <rect x="505" y="65" width="205" height="125" rx="10" fill="#1e293b" stroke="#f87171" stroke-width="1.8"/>
+  <text x="607" y="90" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="700">Step 3: Forensic Audit</text>
+  <text x="607" y="110" text-anchor="middle" fill="#e2e8f0" font-size="11">SQL + Redis Auditor</text>
+  <text x="520" y="132" fill="#cbd5e1" font-size="10.5">• Query wallets vs ledger</text>
+  <text x="520" y="149" fill="#cbd5e1" font-size="10.5">• Check Redis &amp; vouchers</text>
+  <text x="520" y="166" fill="#fca5a5" font-size="10.5">• Catch real lost updates</text>
+
+  <!-- Decision Diamond / Pass -->
+  <rect x="745" y="65" width="200" height="125" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.8"/>
+  <text x="845" y="90" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700">Decision Gate</text>
+  <text x="845" y="112" text-anchor="middle" fill="#cbd5e1" font-size="11">All Invariants Pass?</text>
+  <text x="762" y="138" fill="#34d399" font-size="11" font-weight="700">YES → Conductor (__end__)</text>
+  <text x="762" y="160" fill="#f87171" font-size="11" font-weight="700">NO  → Patch Agent (below)</text>
+
+  <!-- Top Row Arrows -->
+  <line x1="240" y1="127" x2="268" y2="127" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="475" y1="127" x2="503" y2="127" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="710" y1="127" x2="743" y2="127" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Bottom Row: Patching & Re-verification Pipeline -->
+  <rect x="70" y="250" width="840" height="145" rx="10" fill="#111827" stroke="#34d399" stroke-width="1.8"/>
+  <text x="90" y="274" fill="#6ee7b7" font-size="13" font-weight="700">Step 4: Gemini Remediation, Live Rollout &amp; Empirical Verification (patcher_node)</text>
+
+  <rect x="90" y="294" width="185" height="80" rx="8" fill="#1e293b" stroke="#475569"/>
+  <text x="182" y="317" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">4a. Gemini Synthesis</text>
+  <text x="182" y="335" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Single route + DDL</text>
+  <text x="182" y="351" text-anchor="middle" fill="#cbd5e1" font-size="10.5">+ summarized audit</text>
+  <text x="182" y="366" text-anchor="middle" fill="#93c5fd" font-size="10">~1.5K tokens total</text>
+
+  <rect x="295" y="294" width="185" height="80" rx="8" fill="#1e293b" stroke="#475569"/>
+  <text x="387" y="317" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">4b. Safe Validation</text>
+  <text x="387" y="335" text-anchor="middle" fill="#cbd5e1" font-size="10.5">compile() + syntax retry</text>
+  <text x="387" y="351" text-anchor="middle" fill="#cbd5e1" font-size="10.5">libcst.parse_module()</text>
+  <text x="387" y="366" text-anchor="middle" fill="#93c5fd" font-size="10">.bak backup + write disk</text>
+
+  <rect x="500" y="294" width="190" height="80" rx="8" fill="#1e293b" stroke="#475569"/>
+  <text x="595" y="317" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">4c. K8s Rolling Update</text>
+  <text x="595" y="335" text-anchor="middle" fill="#cbd5e1" font-size="10.5">docker build :&lt;sha12&gt;</text>
+  <text x="595" y="351" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Roll out 3 fresh pods</text>
+  <text x="595" y="366" text-anchor="middle" fill="#34d399" font-size="10">Poll /_meta/code-hashes</text>
+
+  <rect x="710" y="294" width="180" height="80" rx="8" fill="#1e293b" stroke="#475569"/>
+  <text x="800" y="317" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">4d. Clean Re-Test</text>
+  <text x="800" y="335" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Reset PG + Redis seed</text>
+  <text x="800" y="351" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Loop back to Burst</text>
+  <text x="800" y="366" text-anchor="middle" fill="#34d399" font-size="10">Verify $0.00 discrepancy</text>
+
+  <!-- Sub-arrows -->
+  <line x1="275" y1="334" x2="293" y2="334" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arr)"/>
+  <line x1="480" y1="334" x2="498" y2="334" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arr)"/>
+  <line x1="690" y1="334" x2="708" y2="334" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <!-- Gate NO -> 4a -->
+  <path d="M 845 190 L 845 222 L 182 222 L 182 292" fill="none" stroke="#f87171" stroke-width="2" marker-end="url(#arr-red)"/>
+  <text x="520" y="216" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">Invariant Violated → Synthesize Patch</text>
+
+  <!-- 4d -> Step 2 Burst -->
+  <path d="M 800 374 L 800 412 L 372 412 L 372 192" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arr-green)"/>
+  <text x="590" y="406" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Re-fire Burst Against Patched 3-Pod Deployment</text>
+</svg>
